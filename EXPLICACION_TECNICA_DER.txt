@@ -1,0 +1,80 @@
+================================================================================
+          EXPLICACIÓN TÉCNICA: DER Y FUNCIONAMIENTO INTERNO
+================================================================================
+
+Este documento detalla la estructura de la base de datos (MySQL) y cómo fluye 
+la información a través de las tablas del sistema MOBILESTORE.
+
+--------------------------------------------------------------------------------
+1. EL DIAGRAMA DE ENTIDAD-RELACIÓN (DER)
+--------------------------------------------------------------------------------
+El sistema está diseñado para mantener la integridad de los datos. Aquí están 
+las tablas principales y cómo se "hablan" entre sí:
+
+A. TABLA 'USUARIO' (El motor de seguridad):
+   - Contiene: Nombre, rol (Admin/Vendedor) y credenciales.
+   - Relación: Se conecta con cada VENTA y cada MOVIMIENTO DE INVENTARIO para 
+     saber quién fue responsable de la acción.
+
+B. TABLA 'CLIENTE' (El receptor):
+   - Contiene: Nombre, CI/Documento y contacto.
+   - Relación: Una venta no puede existir sin estar vinculada a un cliente.
+
+C. TABLA 'PRODUCTO' (El inventario):
+   - Contiene: SKU, nombre, precio, imágenes y stock actual.
+   - Relación: Se asocia a los DETALLES DE VENTA y a los MOVIMIENTOS.
+
+D. TABLA 'VENTA' (La cabecera):
+   - Contiene: Fecha, total acumulado y estado.
+   - Es el "puente" que une al Usuario con el Cliente.
+
+E. TABLA 'DETALLE_VENTA' (La lista de artículos):
+   - Importante: Esta tabla rompe la relación "muchos a muchos". Una venta 
+     puede tener muchos productos, y un producto puede estar en muchas ventas.
+   - Guarda el precio exacto al que se vendió en ese momento (por si el precio 
+     general cambia después).
+
+F. TABLA 'FACTURA' (El documento legal):
+   - Relación: Es 1 a 1 con la Venta. Una venta genera exactamente una factura.
+   - Contiene el número correlativo (FAC-XXXXXX).
+
+G. TABLA 'PAGO' (El registro financiero):
+   - Relación: Vinculada a la Venta. Registra cómo se pagó el total.
+
+--------------------------------------------------------------------------------
+2. FLUJO LÓGICO DE LA INFORMACIÓN (PASO A PASO)
+--------------------------------------------------------------------------------
+
+EVENTO 1: Selección de producto
+   - Se crea un registro temporal en 'ITEM_CARRITO'. No afecta el stock todavía.
+
+EVENTO 2: Procesamiento de la Venta
+   - Al confirmar, el sistema busca los datos del 'CLIENTE'.
+   - Crea un registro en 'VENTA'.
+   - Mueve los datos del carrito a la tabla 'DETALLE_VENTA'.
+
+EVENTO 3: Descuento de Stock Automático
+   - Por cada producto en 'DETALLE_VENTA', el sistema busca ese 'PRODUCTO' 
+     por su ID y resta la cantidad vendida del campo 'stock'.
+   - Se inserta una fila en 'MOVIMIENTO_INVENTARIO' especificando que es una 
+     "Salida" por concepto de "Venta".
+
+EVENTO 4: Cierre Legal
+   - El sistema calcula el total final y lo inserta en 'VENTA'.
+   - Genera la 'FACTURA' calculando el número que sigue.
+   - Crea el registro de 'PAGO' en efectivo para cerrar la deuda.
+
+--------------------------------------------------------------------------------
+3. POR QUÉ ESTA ESTRUCTURA ES SEGURA
+--------------------------------------------------------------------------------
+1. INTEGRIDAD REFERENCIAL: Si intentas borrar un cliente que ya tiene compras, 
+   el sistema lo impedirá (en lugar de dejar ventas "huérfanas").
+2. HISTORICIDAD: Aunque cambies el precio de un celular el mes que viene, las 
+   ventas viejas seguirán mostrando el precio al que realmente se vendió 
+   gracias a la tabla 'DETALLE_VENTA'.
+3. AUDITORÍA: La tabla 'MOVIMIENTO_INVENTARIO' es un diario de todo lo que 
+   pasa con los equipos, evitando pérdidas misteriosas de stock.
+
+================================================================================
+                    TECNOLOGÍA Y LÓGICA POR TECNOCODE
+================================================================================
